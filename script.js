@@ -45,7 +45,6 @@ const els = {
   pointList: document.getElementById("pointList"),
   lastClickText: document.getElementById("lastClickText"),
   coordTable: document.getElementById("coordTable"),
-  copyTsvBtn: document.getElementById("copyTsvBtn"),
   copySplitTsvBtn: document.getElementById("copySplitTsvBtn"),
   saveDataBtn: document.getElementById("saveDataBtn"),
   deleteAllSavedBtn: document.getElementById("deleteAllSavedBtn"),
@@ -732,7 +731,6 @@ function bindEvents() {
 
   els.canvas.addEventListener("click", handleCanvasClick);
   els.addPointBtn.addEventListener("click", addPoint);
-  els.copyTsvBtn.addEventListener("click", () => copyTsv(false));
   els.copySplitTsvBtn.addEventListener("click", () => copyTsv(true));
   els.saveDataBtn.addEventListener("click", saveCurrentData);
   els.deleteAllSavedBtn.addEventListener("click", deleteAllSavedData);
