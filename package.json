@@ -1,0 +1,19 @@
+{
+  "name": "web_digitizer_app",
+  "version": "1.0.0",
+  "description": "",
+  "main": "coi-serviceworker.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@ffmpeg/core-mt": "^0.12.10",
+    "@ffmpeg/ffmpeg": "^0.12.10",
+    "@ffmpeg/util": "^0.12.2",
+    "coi-serviceworker": "^0.1.7",
+    "jszip": "^3.10.1"
+  }
+}
