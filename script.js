@@ -39,6 +39,11 @@ const els = {
   frameInput: document.getElementById("frameInput"),
   goFrameBtn: document.getElementById("goFrameBtn"),
   canvas: document.getElementById("mainCanvas"),
+  canvasWrap: document.getElementById("canvasWrap"),
+  zoomOutBtn: document.getElementById("zoomOutBtn"),
+  zoomResetBtn: document.getElementById("zoomResetBtn"),
+  zoomInBtn: document.getElementById("zoomInBtn"),
+  zoomText: document.getElementById("zoomText"),
   hiddenVideo: document.getElementById("hiddenVideo"),
   fileInfoBody: document.getElementById("fileInfoBody"),
   addPointBtn: document.getElementById("addPointBtn"),
@@ -65,6 +70,12 @@ let currentFrame = 0;
 let selectedPointId = null;
 let currentImageBitmap = null;
 let isPlayingByVideoElement = false;
+let initialDisplayScale = 1;
+let displayScale = 1;
+let zoomInitialized = false;
+const ZOOM_STEP = 1.25;
+const MIN_DISPLAY_SCALE = 0.05;
+const MAX_DISPLAY_SCALE = 20;
 
 function defaultState() {
   const firstPoint = { id: crypto.randomUUID(), name: "Point1", order: 0 };
@@ -232,6 +243,7 @@ async function fileToUint8Array(file) {
   return new Uint8Array(await file.arrayBuffer());
 }
 async function loadFile(file) {
+  resetZoomState();
   originalFile = file;
   if (originalObjectUrl) URL.revokeObjectURL(originalObjectUrl);
   originalObjectUrl = URL.createObjectURL(file);
@@ -322,8 +334,16 @@ async function extractAndDrawFrame(frameNumber) {
 
 async function drawBitmap(bitmap) {
   currentImageBitmap = bitmap;
-  els.canvas.width = fileState.width || bitmap.width;
-  els.canvas.height = fileState.height || bitmap.height;
+  const nextWidth = fileState.width || bitmap.width;
+  const nextHeight = fileState.height || bitmap.height;
+  const sizeChanged = els.canvas.width !== nextWidth || els.canvas.height !== nextHeight;
+  els.canvas.width = nextWidth;
+  els.canvas.height = nextHeight;
+  if (!zoomInitialized || sizeChanged) {
+    applyInitialFitScale();
+  } else {
+    applyCanvasDisplayScale();
+  }
   ctx.clearRect(0, 0, els.canvas.width, els.canvas.height);
   ctx.drawImage(bitmap, 0, 0, els.canvas.width, els.canvas.height);
 }
@@ -334,6 +354,77 @@ function redrawCurrentImageWithPreviewMarkers() {
   ctx.drawImage(currentImageBitmap, 0, 0, els.canvas.width, els.canvas.height);
   drawMarkersOnContext(ctx, frameKey());
 }
+function resetZoomState() {
+  initialDisplayScale = 1;
+  displayScale = 1;
+  zoomInitialized = false;
+  applyCanvasDisplayScale();
+}
+
+function applyInitialFitScale() {
+  if (!fileState?.width || !fileState?.height) return;
+  const wrapWidth = Math.max(1, els.canvasWrap.clientWidth - 16);
+  const wrapHeight = Math.max(1, els.canvasWrap.clientHeight - 16);
+  initialDisplayScale = Math.min(wrapWidth / fileState.width, wrapHeight / fileState.height);
+  initialDisplayScale = clamp(initialDisplayScale, MIN_DISPLAY_SCALE, MAX_DISPLAY_SCALE);
+  displayScale = initialDisplayScale;
+  zoomInitialized = true;
+  applyCanvasDisplayScale();
+}
+
+function applyCanvasDisplayScale() {
+  if (!els.canvas) return;
+  const width = fileState?.width || els.canvas.width || 0;
+  const height = fileState?.height || els.canvas.height || 0;
+  if (width > 0 && height > 0) {
+    els.canvas.style.width = `${Math.round(width * displayScale)}px`;
+    els.canvas.style.height = `${Math.round(height * displayScale)}px`;
+  } else {
+    els.canvas.style.width = "";
+    els.canvas.style.height = "";
+  }
+  updateZoomControls();
+}
+
+function updateZoomControls() {
+  const hasImage = Boolean(fileState?.fileType && fileState.width && fileState.height);
+  els.zoomOutBtn.disabled = !hasImage;
+  els.zoomResetBtn.disabled = !hasImage;
+  els.zoomInBtn.disabled = !hasImage;
+  els.zoomText.textContent = hasImage ? `表示倍率: ${Math.round(displayScale * 100)}%` : "表示倍率: -";
+}
+
+function zoomBy(factor) {
+  if (!fileState?.width || !fileState?.height) return;
+  const oldScale = displayScale;
+  displayScale = clamp(displayScale * factor, MIN_DISPLAY_SCALE, MAX_DISPLAY_SCALE);
+  preserveViewportCenterAfterZoom(oldScale, displayScale);
+  applyCanvasDisplayScale();
+}
+
+function resetZoom() {
+  if (!fileState?.width || !fileState?.height) return;
+  const oldScale = displayScale;
+  displayScale = initialDisplayScale;
+  preserveViewportCenterAfterZoom(oldScale, displayScale);
+  applyCanvasDisplayScale();
+}
+
+function preserveViewportCenterAfterZoom(oldScale, newScale) {
+  const wrap = els.canvasWrap;
+  if (!wrap || oldScale <= 0) return;
+  const centerX = (wrap.scrollLeft + wrap.clientWidth / 2) / oldScale;
+  const centerY = (wrap.scrollTop + wrap.clientHeight / 2) / oldScale;
+  requestAnimationFrame(() => {
+    wrap.scrollLeft = centerX * newScale - wrap.clientWidth / 2;
+    wrap.scrollTop = centerY * newScale - wrap.clientHeight / 2;
+  });
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
 
 function drawMarkersOnContext(targetCtx, fKey) {
   const frameCoords = fileState.coordinates[fKey] || {};
@@ -398,8 +489,8 @@ function updatePointName(pointId, name) {
 function handleCanvasClick(event) {
   if (!fileState || !selectedPointId || !fileState.width || !fileState.height) return;
   const rect = els.canvas.getBoundingClientRect();
-  const x = Math.round((event.clientX - rect.left) * fileState.width / rect.width);
-  const y = Math.round((event.clientY - rect.top) * fileState.height / rect.height);
+  const x = Math.round(clamp((event.clientX - rect.left) * fileState.width / rect.width, 0, fileState.width - 1));
+  const y = Math.round(clamp((event.clientY - rect.top) * fileState.height / rect.height, 0, fileState.height - 1));
   const fKey = frameKey();
 
   if (!fileState.coordinates[fKey]) fileState.coordinates[fKey] = {};
@@ -424,6 +515,7 @@ function renderAll() {
   renderPointList();
   renderCoordTable();
   renderSavedTable();
+  updateZoomControls();
   redrawCurrentImageWithPreviewMarkers();
 }
 
@@ -587,6 +679,7 @@ function loadSavedData(key) {
   if (!sameFileLoaded) {
     setStatus("保存済み座標を復元しました。画像表示には同じ元ファイルを再度読み込んでください。");
     ctx.clearRect(0, 0, els.canvas.width, els.canvas.height);
+    resetZoomState();
   } else {
     if (fileState.fileType === "video") extractAndDrawFrame(currentFrame);
     setStatus("保存済み座標を復元しました。");
@@ -731,6 +824,9 @@ function bindEvents() {
 
   els.canvas.addEventListener("click", handleCanvasClick);
   els.addPointBtn.addEventListener("click", addPoint);
+  els.zoomOutBtn.addEventListener("click", () => zoomBy(1 / ZOOM_STEP));
+  els.zoomResetBtn.addEventListener("click", resetZoom);
+  els.zoomInBtn.addEventListener("click", () => zoomBy(ZOOM_STEP));
   els.copySplitTsvBtn.addEventListener("click", () => copyTsv(true));
   els.saveDataBtn.addEventListener("click", saveCurrentData);
   els.deleteAllSavedBtn.addEventListener("click", deleteAllSavedData);
@@ -747,6 +843,18 @@ function bindEvents() {
     if (e.key === "Enter") extractAndDrawFrame(Number(els.frameInput.value));
   });
 }
+
+window.addEventListener("resize", () => {
+  if (!fileState?.fileType) return;
+  // 初期表示倍率だけ再計算し、現在の拡大・縮小状態は維持します。
+  const previousInitialScale = initialDisplayScale || 1;
+  const zoomRatioFromInitial = displayScale / previousInitialScale;
+  const wrapWidth = Math.max(1, els.canvasWrap.clientWidth - 16);
+  const wrapHeight = Math.max(1, els.canvasWrap.clientHeight - 16);
+  initialDisplayScale = clamp(Math.min(wrapWidth / fileState.width, wrapHeight / fileState.height), MIN_DISPLAY_SCALE, MAX_DISPLAY_SCALE);
+  displayScale = clamp(initialDisplayScale * zoomRatioFromInitial, MIN_DISPLAY_SCALE, MAX_DISPLAY_SCALE);
+  applyCanvasDisplayScale();
+});
 
 bindEvents();
 fileState = defaultState();

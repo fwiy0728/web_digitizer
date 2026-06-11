@@ -80,21 +80,21 @@
     #dropZone.dragover { border-color: var(--accent); background: #eff6ff; }
     #canvasWrap {
       width: 100%;
+      height: min(70vh, 720px);
+      min-height: 320px;
       overflow: auto;
       border: 1px solid var(--border);
       border-radius: 12px;
       background: #111;
-      min-height: 320px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      padding: 8px;
     }
     canvas {
-      max-width: 100%;
+      max-width: none;
       height: auto;
       display: block;
       cursor: crosshair;
       background: #000;
+      margin: 0 auto;
     }
     #status { color: var(--muted); font-size: 0.9rem; }
     .infoTable, .coordTable, .savedTable {
@@ -160,6 +160,12 @@
           <button id="goFrameBtn" class="primary" disabled>移動</button>
         </div>
         <p class="small">動画ではFFmpeg.wasmで指定フレームを抽出します。写真モードではフレーム番号は <code>image</code> として扱います。</p>
+        <div class="row">
+          <button id="zoomOutBtn" disabled>縮小</button>
+          <button id="zoomResetBtn" disabled>リセット</button>
+          <button id="zoomInBtn" disabled>拡大</button>
+          <span id="zoomText" class="small">表示倍率: -</span>
+        </div>
         <div id="canvasWrap">
           <canvas id="mainCanvas"></canvas>
         </div>
